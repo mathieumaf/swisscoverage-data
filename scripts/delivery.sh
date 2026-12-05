@@ -110,10 +110,13 @@ fi
 if grep -Eiq 'absPath' "$work/parts/xl/workbook.xml"; then
   fail "the folder may be left in xl/workbook.xml, in a form this script does not know"
 fi
-# A named range carries free text in these attributes, which OFCOM's
-# workbooks leave out.
-if grep -Eq ' (comment|description|help|statusBar|customMenu)=' "$work/parts/xl/workbook.xml"; then
-  fail "xl/workbook.xml gives a named range a comment or a description, which may name people; check it by hand"
+# A named range can carry free text in its attributes, such as a comment.
+# Each one, read on one line, must have only the attributes Excel gave those
+# of OFCOM's workbooks, in the form Excel writes them: any other attribute,
+# or spaces around an equals sign, stops the script.
+named="$(LC_ALL=C tr '\t\r\n' '   ' <"$work/parts/xl/workbook.xml" | { LC_ALL=C grep -Eo '<definedName[^A-Za-z0-9_:.-][^>]*>' || true; })"
+if grep -Evx '<definedName( (name|localSheetId|hidden)="[^"]*")*>' <<<"$named" | grep -q .; then
+  fail "xl/workbook.xml gives a named range an attribute this script does not know, which may name people; check it by hand"
 fi
 # The zip archive itself can carry comments, which the copy would keep.
 if [ -n "$(unzip -zq "$original")" ] || zipinfo -v "$original" | grep 'length of file comment:' | grep -qv ' 0 characters'; then
