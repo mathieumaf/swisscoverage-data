@@ -16,8 +16,13 @@
 # The copy has both names emptied and the folder removed. Every other part of
 # the workbook is copied as it is, compressed bytes included: the script
 # checks that their sizes and CRC-32 are those of the original, so the cells
-# are the ones OFCOM sent. A part it does not know, such as comments, which
-# name their authors, stops it: such a workbook is checked by hand first.
+# are the ones OFCOM sent. It stops, and the workbook is checked by hand
+# first, on what it does not know: a part such as comments, which name their
+# authors, or a part given twice; in the parts that describe the workbook, an
+# element Excel did not write in OFCOM's workbooks, such as the person who
+# reserved it (fileSharing), a manager, a title or a template's path; a name
+# or a folder in another form than the one it removes; and a custom property
+# other than a sensitivity label's.
 #
 # Needs zip, unzip and sha256sum (shasum on macOS). Uploads nothing and
 # commits nothing.
@@ -33,7 +38,10 @@ fail() {
 original="$1"
 copy="$2"
 [ -f "$original" ] || fail "$original is not a file"
-[ ! -e "$copy" ] || fail "$copy exists already; the script never writes over a file"
+[ ! -e "$copy" ] && [ ! -L "$copy" ] || fail "$copy exists already; the script never writes over a file"
+# A path that starts with a dash would read as an option of unzip or zip.
+case "$original" in -*) original="./$original" ;; esac
+case "$copy" in -*) copy="./$copy" ;; esac
 case "$copy" in
 *.xlsx) ;;
 *) fail "the copy must be named .xlsx" ;;
@@ -49,12 +57,17 @@ sha256() {
 
 unzip -tqq "$original" >/dev/null 2>&1 || fail "$original is not a readable zip archive, as an .xlsx file is"
 
-# The parts of the workbooks OFCOM has sent. Anything else is new, and may
-# hold a name: comments, threaded comments and their persons, a custom XML.
+# The parts of the workbooks OFCOM has sent, docProps/custom.xml in the
+# smaller ones of Swisscom. Anything else is new, and may hold a name:
+# comments, threaded comments and their persons, a custom XML.
 known='^(\[Content_Types\]\.xml|_rels/\.rels|docProps/(core|app|custom)\.xml|xl/workbook\.xml|xl/_rels/workbook\.xml\.rels|xl/worksheets/sheet[0-9]+\.xml|xl/theme/theme[0-9]+\.xml|xl/styles\.xml|xl/sharedStrings\.xml)$'
 parts="$(zipinfo -1 "$original")"
 unknown="$(grep -Ev "$known" <<<"$parts" || true)"
 [ -z "$unknown" ] || fail "$original holds parts this script does not know, which may name people; check them by hand: $(tr '\n' ' ' <<<"$unknown")"
+# unzip reads one of two parts of the same name, and the checks below compare
+# names: the other could carry the names into the copy.
+twice="$(sort <<<"$parts" | uniq -d)"
+[ -z "$twice" ] || fail "$original holds a part twice: $(tr '\n' ' ' <<<"$twice")"
 grep -qx 'docProps/core.xml' <<<"$parts" || fail "$original has no docProps/core.xml"
 grep -qx 'xl/workbook.xml' <<<"$parts" || fail "$original has no xl/workbook.xml"
 
@@ -73,15 +86,50 @@ sed -E \
   -e 's#<mc:AlternateContent[^>]*><mc:Choice Requires="x15"><x15ac:absPath [^>]*/></mc:Choice></mc:AlternateContent>##g' \
   "$work/workbook.xml" >"$work/parts/xl/workbook.xml"
 
-# What must be gone, whatever form the original gave it.
-if grep -Eq '<dc:creator>[^<]|<cp:lastModifiedBy>[^<]' "$work/parts/docProps/core.xml"; then
-  fail "a name is left in docProps/core.xml, in a form this script does not know"
+# What must be gone, whatever form the original gave it. Once the two empty
+# elements are set aside, any trace of them is a form the sed above does not
+# know: with a prefix or an attribute of its own, or across lines. The script
+# stops rather than guess.
+if sed -e 's#<dc:creator></dc:creator>##' -e 's#<cp:lastModifiedBy></cp:lastModifiedBy>##' "$work/parts/docProps/core.xml" |
+  grep -Eiq 'creator|lastModifiedBy'; then
+  fail "a name may be left in docProps/core.xml, in a form this script does not know"
 fi
-if grep -q 'absPath' "$work/parts/xl/workbook.xml"; then
-  fail "the folder is left in xl/workbook.xml, in a form this script does not know"
+if grep -Eiq 'absPath' "$work/parts/xl/workbook.xml"; then
+  fail "the folder may be left in xl/workbook.xml, in a form this script does not know"
 fi
-if unzip -p "$original" docProps/app.xml 2>/dev/null | grep -Eq '<Manager>[^<]'; then
-  fail "docProps/app.xml names a manager; check it by hand"
+
+# The parts that describe the workbook hold only the elements Excel wrote in
+# OFCOM's workbooks. Anything else, or a section that is not an element
+# (CDATA, a comment, a declaration of entities), may hold a name.
+only() {
+  # The part's name, its content, and the names its elements may have.
+  local name="$1" content="$2" allowed="$3" extra
+  if grep -q '<!' <<<"$content"; then
+    fail "$name holds CDATA, a comment or a declaration, which may name people; check it by hand"
+  fi
+  extra="$(grep -Eo '<[^/?!][^ />]*' <<<"$content" | cut -c 2- | grep -Evx "$allowed" | sort -u || true)"
+  [ -z "$extra" ] || fail "$name holds elements this script does not know, which may name people; check them by hand: $(tr '\n' ' ' <<<"$extra")"
+}
+only docProps/core.xml "$(cat "$work/parts/docProps/core.xml")" \
+  'cp:coreProperties|dc:creator|cp:lastModifiedBy|dcterms:created|dcterms:modified'
+only xl/workbook.xml "$(cat "$work/parts/xl/workbook.xml")" \
+  'workbook|fileVersion|workbookPr|xr:revisionPtr|bookViews|workbookView|sheets|sheet|definedNames|definedName|calcPr|extLst|ext|x15:workbookPr|xcalcf:calcFeatures|xcalcf:feature|xlwcv:version'
+if grep -qx 'docProps/app.xml' <<<"$parts"; then
+  only docProps/app.xml "$(unzip -p "$original" docProps/app.xml)" \
+    'Properties|Application|DocSecurity|ScaleCrop|HeadingPairs|TitlesOfParts|vt:vector|vt:variant|vt:lpstr|vt:i4|Company|LinksUpToDate|SharedDoc|HyperlinksChanged|AppVersion|TotalTime'
+fi
+# A sensitivity label writes its own properties, none of which names a
+# person, except the one of who set it (_Owner) in some versions of Office.
+# Any other property may hold anything.
+if grep -qx 'docProps/custom.xml' <<<"$parts"; then
+  only docProps/custom.xml "$(unzip -p "$original" docProps/custom.xml)" 'Properties|property|vt:lpwstr|vt:bool|vt:filetime|vt:i4'
+  label='^MSIP_Label_[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}_(ActionId|ContentBits|Enabled|Method|Name|SetDate|SiteId|Tag)$'
+  properties="$(unzip -p "$original" docProps/custom.xml | grep -Eo '<property [^>]*>' | sed -nE 's#.* name="([^"]*)".*#\1#p')"
+  count="$(unzip -p "$original" docProps/custom.xml | grep -Eo '<property ' | wc -l | tr -d ' ')"
+  [ "$(grep -c . <<<"$properties" || true)" = "$count" ] ||
+    fail "docProps/custom.xml has a property in a form this script does not know; check it by hand"
+  extra="$(grep -Ev "$label" <<<"$properties" || true)"
+  [ -z "$extra" ] || fail "docProps/custom.xml has properties other than a sensitivity label's; check them by hand: $(tr '\n' ' ' <<<"$extra")"
 fi
 
 # zip replaces the two parts in a copy and leaves the others as they are,
@@ -97,12 +145,16 @@ others() {
   # Length, method, compressed size, CRC-32 and name of each part.
   unzip -lv "$1" | awk '$7 ~ /^[0-9a-f]{8}$/ && $NF != "docProps/core.xml" && $NF != "xl/workbook.xml" { print $1, $2, $3, $7, $NF }' | sort
 }
+# Two empty lists would be equal too: the list must name every other part.
+[ "$(others "$original" | grep -c .)" -eq "$(($(grep -c . <<<"$parts") - 2))" ] ||
+  fail "unzip -lv printed a list this script cannot read; nothing was written"
 [ "$(others "$original")" = "$(others "$work/copy.xlsx")" ] ||
   fail "the copy's other parts differ from the original's; nothing was written"
 [ "$(zipinfo -1 "$work/copy.xlsx" | sort)" = "$(sort <<<"$parts")" ] ||
   fail "the copy does not hold the same parts as the original; nothing was written"
 unzip -tqq "$work/copy.xlsx" >/dev/null || fail "the copy is not a readable zip archive; nothing was written"
 
-cp "$work/copy.xlsx" "$copy"
+# noclobber refuses a file, or a link, that appeared at that path meanwhile.
+(set -o noclobber && cat "$work/copy.xlsx" >"$copy") || fail "$copy could not be written"
 echo "original=$(sha256 "$original")"
 echo "sha256=$(sha256 "$copy")"

@@ -71,12 +71,14 @@ To archive a delivery of OFCOM's antenna database, the maintainer, for each
 workbook:
 
 ```sh
+scratch="$(mktemp -d)"
 scripts/delivery.sh "<workbook as received>" "$scratch/antenna-database_<operator>_<state>.xlsx"
 ```
 
 It prints `original=` and `sha256=`, the checksums of the workbook as
 received and of the copy, and exits 0. It refuses to write over a file, and
-stops on a workbook with a part it does not know. Then the release
+stops on a workbook with a part, an element or a property it does not know,
+which `README.md` lists. Then the release
 `antenna-database-<day received>`, with the copies and OFCOM's description of
 the columns, and a pull request that adds their lines to
 `deliveries.ndjson`. `./scripts/check.sh` checks the form of every line and
@@ -106,8 +108,9 @@ Off limits:
   squash of existing commits. The history is the archive.
 - Deleting or replacing a file attached to a release, deleting a release, and
   deleting or moving a `raw-*` tag.
-- Uploading a workbook of the antenna database as OFCOM sent it, or anything
-  but the copy `scripts/delivery.sh` wrote: the original names people. And
+- Uploading a workbook of the antenna database other than the copy
+  `scripts/delivery.sh` wrote: the original names people. OFCOM's description
+  of the columns is uploaded as sent; it names no person. And
   committing anything of a delivery but its lines in `deliveries.ndjson`:
   not the e-mails, not the workbooks.
 - Adding a file to a delivery's release after its lines are merged, or a
@@ -162,8 +165,8 @@ Flag a change when:
 
 - **It publishes a name.** A change that lets a workbook reach a release
   with the names of the people who saved it: a check of
-  `scripts/delivery.sh` loosened or removed, a part of the workbook it now
-  lets through without looking, or a line of `deliveries.ndjson` whose
+  `scripts/delivery.sh` loosened or removed, a part, an element or a
+  property of the workbook it now lets through without looking, or a line of `deliveries.ndjson` whose
   `sha256` is the `original`'s for a workbook.
 
 Skip `LICENSE`. Do not review the lines of

@@ -47,9 +47,14 @@ fi
 
 echo "the list of deliveries"
 deliveries="ofcom/antenna-database/deliveries.ndjson"
-# Each line: its fields and their form, its release named after the day the
-# delivery arrived, and a file name used once. jq -e exits 1 on false.
-jq -e -s '
+# Each line: one object, its fields and their form, its release named after
+# the day the delivery arrived, a workbook whose checksum is not that of the
+# original, which names people, and a file name used once in its release.
+# Each line is parsed on its own: two objects on one line, or an object
+# across two, are refused. jq -e exits 1 on false.
+jq -e -R -s '
+  split("\n") | if last == "" then .[:-1] else . end | map(fromjson)
+  |
   def day: type == "string" and test("^[0-9]{4}-[0-9]{2}-[0-9]{2}$");
   def sum: type == "string" and test("^[0-9a-f]{64}$");
   def name: type == "string" and test("^antenna-database_[a-z]+_[0-9]{4}-[0-9]{2}-[0-9]{2}\\.(xlsx|pdf)$");
@@ -65,16 +70,17 @@ jq -e -s '
     and (
       (.content == "guide" and (.file | endswith(".pdf")) and .sha256 == .original.sha256)
       or (.content == "cells"
+        and .sha256 != .original.sha256
         and (.operator | IN("swisscom", "sunrise", "salt"))
         and (.state | day)
         and .file == ("antenna-database_" + .operator + "_" + .state + ".xlsx")
         and (.rows | type == "number" and . > 0 and . == floor)
         and (.columns | type == "array" and length > 0 and all(.[]; type == "string" and test("^[A-Z]{1,2}$"))))
     ))
-  and (map(.file) | length == (unique | length))
+  and (map([.release, .file]) | length == (unique | length))
   and (map([.received, .file]) == (map([.received, .file]) | sort))
 ' "$deliveries" >/dev/null || {
-  echo "error: $deliveries has a line that is not as README.md describes, a file listed twice, or lines out of order" >&2
+  echo "error: $deliveries has a line that is not as README.md describes, a file listed twice in a release, or lines out of order" >&2
   exit 1
 }
 
@@ -101,12 +107,33 @@ grep -Eq '^sha256=[0-9a-f]{64}$' "$fixture/out.txt" || {
   echo "error: scripts/delivery.sh did not print the copy's checksum" >&2
   exit 1
 }
-# A part it does not know stops it, and nothing is written.
-printf '%s' '<comments><authors><author>Jane Example</author></authors></comments>' >"$fixture/book/xl/comments1.xml"
-(cd "$fixture/book" && zip -q -X "$fixture/received.xlsx" xl/comments1.xml)
-if ./scripts/delivery.sh "$fixture/received.xlsx" "$fixture/refused.xlsx" 2>/dev/null || [ -e "$fixture/refused.xlsx" ]; then
-  echo "error: scripts/delivery.sh accepted a workbook with comments" >&2
-  exit 1
-fi
+# What it does not know stops it, for the reason given, and nothing is
+# written: each case is the workbook above with one part changed or added.
+refused() {
+  # What the case is, what the error must say, then the part and its content.
+  local case="$1" reason="$2" part="$3" content="$4"
+  rm -rf "$fixture/case" && cp -R "$fixture/book" "$fixture/case"
+  mkdir -p "$fixture/case/$(dirname "$part")"
+  printf '%s' "$content" >"$fixture/case/$part"
+  rm -f "$fixture/case.xlsx" "$fixture/refused.xlsx"
+  (cd "$fixture/case" && zip -q -X -D -r "$fixture/case.xlsx" .)
+  if ./scripts/delivery.sh "$fixture/case.xlsx" "$fixture/refused.xlsx" 2>"$fixture/error.txt" ||
+    [ -e "$fixture/refused.xlsx" ] || ! grep -qF "$reason" "$fixture/error.txt"; then
+    echo "error: scripts/delivery.sh accepted a workbook with $case, or refused it for another reason:" >&2
+    cat "$fixture/error.txt" >&2
+    exit 1
+  fi
+}
+core='<cp:coreProperties xmlns:cp="http://schemas.openxmlformats.org/package/2006/metadata/core-properties" xmlns:dc="http://purl.org/dc/elements/1.1/">'
+workbook='<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">'
+refused "comments" "parts this script does not know" xl/comments1.xml '<comments><authors><author>Jane Example</author></authors></comments>'
+refused "a creator with an attribute" "a name may be left" docProps/core.xml "$core"'<dc:creator xml:lang="de-CH">Jane Example</dc:creator></cp:coreProperties>'
+refused "a creator in CDATA" "a name may be left" docProps/core.xml "$core"'<dc:creator><![CDATA[Jane Example]]></dc:creator></cp:coreProperties>'
+refused "a creator across lines" "a name may be left" docProps/core.xml "$core"$'\n<dc:creator>\nJane Example\n</dc:creator></cp:coreProperties>'
+refused "a creator under another prefix" "a name may be left" docProps/core.xml '<cp:coreProperties xmlns:d="http://purl.org/dc/elements/1.1/"><d:creator>Jane Example</d:creator></cp:coreProperties>'
+refused "a title" "elements this script does not know" docProps/core.xml "$core"'<dc:title>Jane Example</dc:title></cp:coreProperties>'
+refused "a reservation" "elements this script does not know" xl/workbook.xml "$workbook"'<fileSharing userName="Jane Example"/><sheets><sheet name="Tabelle1" sheetId="1"/></sheets></workbook>'
+refused "a manager" "elements this script does not know" docProps/app.xml '<Properties><Manager>Jane Example</Manager></Properties>'
+refused "a custom property" "other than a sensitivity label" docProps/custom.xml '<Properties><property name="Owner"><vt:lpwstr>jane@example.org</vt:lpwstr></property></Properties>'
 
 echo "All checks passed."

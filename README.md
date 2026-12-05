@@ -119,9 +119,13 @@ workbook, and the folder it was last saved in, which names a user's home
 folder. `scripts/delivery.sh` writes a copy with both names empty and the
 folder removed, and checks that every other part, the cells among them, has
 the size and checksum it had. Whoever holds a workbook as OFCOM sent it can
-run the script on it and compare. A workbook with a part the script does not
-know, such as comments, which name their authors, is checked by hand before
-it is archived.
+run the script on it and compare. The script stops on what it does not know,
+and such a workbook is checked by hand before it is archived: a part such as
+comments, which name their authors, or a part given twice; in the parts that
+describe the workbook, an element Excel did not write in OFCOM's workbooks,
+such as who reserved it, a manager or a title, or a section that is not an
+element; a name in another form than the one it empties; and a custom
+property other than a sensitivity label's.
 
 **`deliveries.ndjson` lists every file**, one JSON object per line, in the
 order of the day it arrived, then of its name:

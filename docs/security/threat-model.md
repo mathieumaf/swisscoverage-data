@@ -76,7 +76,7 @@ GitHub gives each run. The repository is public.
 | The repository's history | Every past `metadata.json`, read by `index.sh`               | Read with `git show` and passed to `jq` as data. Each line of the list is checked before the list is written                                          |
 | Pull requests from forks | Scripts, workflows                                           | CI runs on `pull_request` with `contents: read` and no secret. The archive workflow has no pull request trigger, so a fork's code never gets its token |
 | Manual runs              | `workflow_dispatch`, by someone with write access            | GitHub runs the workflow as it is on the chosen branch, with the same token. The job has a condition that keeps it to `main`, which protects only the branches that carry it: starting a run from another branch stays off limits |
-| Workbooks from OFCOM     | `.xlsx` files sent by e-mail, prepared by the maintainer     | `delivery.sh` stops on a part it does not know, and checks that the copy changes only the names and the folder. Nothing here reads the cells           |
+| Workbooks from OFCOM     | `.xlsx` files sent by e-mail, prepared by the maintainer     | `delivery.sh` stops on a part or an element it does not know, and checks that the copy changes only the names and the folder. Nothing reads the cells |
 | Dependabot               | Pull requests that update the pinned actions                 | Reviewed like any other change to a workflow                                                                                                          |
 
 ## Trust boundaries
@@ -130,9 +130,10 @@ GitHub gives each run. The repository is public.
   the one the catalogue describes at that moment. Nothing proves later that a
   given day's file was not different.
 - **A name the script does not look for.** `delivery.sh` empties the two
-  names Excel records and removes the folder, and refuses a part it does not
-  know. A name typed into a cell, or into a property it does not read, would
-  pass. The addresses of the first delivery were searched for names, as the
+  names Excel records and removes the folder, and refuses a part, an element
+  of the parts that describe the workbook, or a custom property it does not
+  know. A name typed into a cell, or into the value of an element it lets
+  through, such as the company, would pass. The addresses of the first delivery were searched for names, as the
   main repository's `data-sources.md` says.
 - **GitHub's scheduler is best effort.** A run can start hours late or not at
   all. Three runs a day make a lost day unlikely, not impossible.
