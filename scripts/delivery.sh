@@ -21,11 +21,10 @@
 # authors, or a part given twice; in the parts that describe the workbook and
 # in its sheets, an element Excel did not write in OFCOM's workbooks, such as
 # the person who reserved it (fileSharing), a manager, a title, a template's
-# path, a sheet's header or footer, or a named range's comment; a comment of
-# the zip archive or of one of its parts; such a part in another encoding than
-# UTF-8; a name
-# or a folder in another form than the one it removes; and a custom property
-# other than a sensitivity label's.
+# path, a sheet's header or footer, a named range's comment, or a processing
+# instruction; a comment of the zip archive or of one of its parts; such a
+# part in another encoding than UTF-8; a name or a folder in another form than
+# the one it removes; and a custom property other than a sensitivity label's.
 #
 # Needs zip, unzip and sha256sum (shasum on macOS). Uploads nothing and
 # commits nothing.
@@ -130,8 +129,10 @@ only() {
   # read from the standard input.
   local name="$1" allowed="$2" extra
   LC_ALL=C cat >"$work/only"
-  if LC_ALL=C grep -q '<!' "$work/only"; then
-    fail "$name holds CDATA, a comment or a declaration, which may name people; check it by hand"
+  # After the declaration, which is 55 bytes as checked above, a processing
+  # instruction (<?…?>) is free text too.
+  if LC_ALL=C grep -q '<!' "$work/only" || tail -c +56 "$work/only" | LC_ALL=C grep -q '<?'; then
+    fail "$name holds CDATA, a comment, a declaration or a processing instruction, which may name people; check it by hand"
   fi
   extra="$(LC_ALL=C grep -Eo '<[^/?!][^ />]*' "$work/only" | cut -c 2- | LC_ALL=C sort -u | grep -Evx "$allowed" || true)"
   [ -z "$extra" ] || fail "$name holds elements this script does not know, which may name people; check them by hand: $(tr '\n' ' ' <<<"$extra")"
@@ -162,7 +163,7 @@ if grep -qx 'docProps/custom.xml' <<<"$parts"; then
   # inside another attribute cannot pass for the property's own.
   properties="$(LC_ALL=C grep -Eo '<property [^>]*>' "$work/custom.xml" |
     sed -nE 's#^<property fmtid="\{[0-9A-F-]{36}\}" pid="[0-9]+" name="([^"]*)">$#\1#p' || true)"
-  count="$(LC_ALL=C grep -Eo '<property[ />]' "$work/custom.xml" | wc -l | tr -d ' ')"
+  count="$({ LC_ALL=C grep -Eo '<property[ />]' "$work/custom.xml" || true; } | wc -l | tr -d ' ')"
   [ "$count" -gt 0 ] && [ "$(grep -c . <<<"$properties" || true)" = "$count" ] ||
     fail "docProps/custom.xml has a property in a form this script does not know; check it by hand"
   extra="$(grep -Ev "$label" <<<"$properties" || true)"
