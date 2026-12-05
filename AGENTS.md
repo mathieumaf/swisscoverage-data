@@ -27,7 +27,7 @@ Everything in the repository and on GitHub is written in English.
 
 ## Proof
 
-Run with Docker, `git`, `jq`, `curl`, `gzip`, `zip` and `unzip`, in a clone
+Run with Docker, `git`, `jq`, `curl`, `gzip`, `zip`, `unzip` and `iconv`, in a clone
 with its whole history (`git rev-parse --is-shallow-repository` prints
 `false`).
 

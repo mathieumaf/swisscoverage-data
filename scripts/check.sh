@@ -8,10 +8,10 @@
 #   the deliveries  deliveries.ndjson must hold lines of the form README.md gives
 #   delivery.sh     on a workbook made here, it must take the names out
 #
-# Needs docker, git, jq, zip and unzip. The two linters run from images pinned to a
-# digest, so that a change is checked by the same version everywhere, and
-# without network: they only read the repository. To update one, replace its
-# digest and the version beside it.
+# Needs docker, git, jq, zip, unzip and iconv. The two linters run from
+# images pinned to a digest, so that a change is checked by the same version
+# everywhere, and without network: they only read the repository. To update
+# one, replace its digest and the version beside it.
 
 set -euo pipefail
 
@@ -110,11 +110,12 @@ grep -Eq '^sha256=[0-9a-f]{64}$' "$fixture/out.txt" || {
 # What it does not know stops it, for the reason given, and nothing is
 # written: each case is the workbook above with one part changed or added.
 refused() {
-  # What the case is, what the error must say, then the part and its content.
-  local case="$1" reason="$2" part="$3" content="$4"
+  # What the case is, what the error must say, and the part, whose content
+  # is read from the standard input.
+  local case="$1" reason="$2" part="$3"
   rm -rf "$fixture/case" && cp -R "$fixture/book" "$fixture/case"
   mkdir -p "$fixture/case/$(dirname "$part")"
-  printf '%s' "$content" >"$fixture/case/$part"
+  cat >"$fixture/case/$part"
   rm -f "$fixture/case.xlsx" "$fixture/refused.xlsx"
   (cd "$fixture/case" && zip -q -X -D -r "$fixture/case.xlsx" .)
   if ./scripts/delivery.sh "$fixture/case.xlsx" "$fixture/refused.xlsx" 2>"$fixture/error.txt" ||
@@ -124,16 +125,19 @@ refused() {
     exit 1
   fi
 }
+declaration='<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
 core='<cp:coreProperties xmlns:cp="http://schemas.openxmlformats.org/package/2006/metadata/core-properties" xmlns:dc="http://purl.org/dc/elements/1.1/">'
 workbook='<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">'
-refused "comments" "parts this script does not know" xl/comments1.xml '<comments><authors><author>Jane Example</author></authors></comments>'
-refused "a creator with an attribute" "a name may be left" docProps/core.xml "$core"'<dc:creator xml:lang="de-CH">Jane Example</dc:creator></cp:coreProperties>'
-refused "a creator in CDATA" "a name may be left" docProps/core.xml "$core"'<dc:creator><![CDATA[Jane Example]]></dc:creator></cp:coreProperties>'
-refused "a creator across lines" "a name may be left" docProps/core.xml "$core"$'\n<dc:creator>\nJane Example\n</dc:creator></cp:coreProperties>'
-refused "a creator under another prefix" "a name may be left" docProps/core.xml '<cp:coreProperties xmlns:d="http://purl.org/dc/elements/1.1/"><d:creator>Jane Example</d:creator></cp:coreProperties>'
-refused "a title" "elements this script does not know" docProps/core.xml "$core"'<dc:title>Jane Example</dc:title></cp:coreProperties>'
-refused "a reservation" "elements this script does not know" xl/workbook.xml "$workbook"'<fileSharing userName="Jane Example"/><sheets><sheet name="Tabelle1" sheetId="1"/></sheets></workbook>'
-refused "a manager" "elements this script does not know" docProps/app.xml '<Properties><Manager>Jane Example</Manager></Properties>'
-refused "a custom property" "other than a sensitivity label" docProps/custom.xml '<Properties><property name="Owner"><vt:lpwstr>jane@example.org</vt:lpwstr></property></Properties>'
+refused "comments" "parts this script does not know" xl/comments1.xml <<<'<comments><authors><author>Jane Example</author></authors></comments>'
+refused "a creator with an attribute" "a name may be left" docProps/core.xml <<<"$declaration$core"'<dc:creator xml:lang="de-CH">Jane Example</dc:creator></cp:coreProperties>'
+refused "a creator in CDATA" "a name may be left" docProps/core.xml <<<"$declaration$core"'<dc:creator><![CDATA[Jane Example]]></dc:creator></cp:coreProperties>'
+refused "a creator across lines" "a name may be left" docProps/core.xml <<<"$declaration$core"$'\n<dc:creator>\nJane Example\n</dc:creator></cp:coreProperties>'
+refused "a creator under another prefix" "a name may be left" docProps/core.xml <<<"$declaration"'<cp:coreProperties xmlns:d="http://purl.org/dc/elements/1.1/"><d:creator>Jane Example</d:creator></cp:coreProperties>'
+refused "a title" "elements this script does not know" docProps/core.xml <<<"$declaration$core"'<dc:title>Jane Example</dc:title></cp:coreProperties>'
+refused "a reservation" "elements this script does not know" xl/workbook.xml <<<"$declaration$workbook"'<fileSharing userName="Jane Example"/><sheets><sheet name="Tabelle1" sheetId="1"/></sheets></workbook>'
+refused "a manager" "elements this script does not know" docProps/app.xml <<<"$declaration"'<Properties><Manager>Jane Example</Manager></Properties>'
+refused "a custom property" "other than a sensitivity label" docProps/custom.xml <<<"$declaration"'<Properties><property name="Owner"><vt:lpwstr>jane@example.org</vt:lpwstr></property></Properties>'
+iconv -f UTF-8 -t UTF-16 <<<"$declaration$core<dc:creator>Jane Example</dc:creator></cp:coreProperties>" |
+  refused "a creator in UTF-16" "not in UTF-8" docProps/core.xml
 
 echo "All checks passed."

@@ -77,6 +77,17 @@ mkdir -p "$work/parts/docProps" "$work/parts/xl"
 unzip -p "$original" docProps/core.xml >"$work/core.xml"
 unzip -p "$original" xl/workbook.xml >"$work/workbook.xml"
 
+# The checks below read text: the parts that describe the workbook must be in
+# UTF-8, as Excel writes them, and begin as it begins them. In UTF-16, a name
+# would match none of them.
+for part in docProps/core.xml xl/workbook.xml docProps/app.xml docProps/custom.xml; do
+  grep -qx "$part" <<<"$parts" || continue
+  unzip -p "$original" "$part" >"$work/declared"
+  [ "$(head -c 55 "$work/declared")" = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' ] &&
+    [ "$(tr -d '\000' <"$work/declared" | wc -c)" = "$(wc -c <"$work/declared")" ] ||
+    fail "$part is not in UTF-8 as Excel writes it; check it by hand"
+done
+
 # Excel writes each part on one line, and these elements hold text only.
 sed -E \
   -e 's#<dc:creator>[^<]*</dc:creator>#<dc:creator></dc:creator>#g' \
