@@ -99,12 +99,20 @@ sed -E \
   -e 's#<mc:AlternateContent[^>]*><mc:Choice Requires="x15"><x15ac:absPath [^>]*/></mc:Choice></mc:AlternateContent>##g' \
   "$work/workbook.xml" >"$work/parts/xl/workbook.xml"
 
+# How many lines of the standard input match grep's arguments, read to the
+# end. A check never ends a pipeline with grep -q: it stops at the first
+# match, the command before it then fails on a closed pipe, and under
+# pipefail the whole pipeline reads as no match.
+matches() {
+  LC_ALL=C grep -c "$@" || true
+}
+
 # What must be gone, whatever form the original gave it. Once the two empty
 # elements are set aside, any trace of them is a form the sed above does not
 # know: with a prefix or an attribute of its own, or across lines. The script
 # stops rather than guess.
-if sed -e 's#<dc:creator></dc:creator>##' -e 's#<cp:lastModifiedBy></cp:lastModifiedBy>##' "$work/parts/docProps/core.xml" |
-  grep -Eiq 'creator|lastModifiedBy'; then
+if [ "$(sed -e 's#<dc:creator></dc:creator>##' -e 's#<cp:lastModifiedBy></cp:lastModifiedBy>##' "$work/parts/docProps/core.xml" |
+  matches -Ei 'creator|lastModifiedBy')" -gt 0 ]; then
   fail "a name may be left in docProps/core.xml, in a form this script does not know"
 fi
 if grep -Eiq 'absPath' "$work/parts/xl/workbook.xml"; then
@@ -115,11 +123,12 @@ fi
 # of OFCOM's workbooks, in the form Excel writes them: any other attribute,
 # or spaces around an equals sign, stops the script.
 named="$(LC_ALL=C tr '\t\r\n' '   ' <"$work/parts/xl/workbook.xml" | { LC_ALL=C grep -Eo '<definedName[^A-Za-z0-9_:.-][^>]*>' || true; })"
-if grep -Evx '<definedName( (name|localSheetId|hidden)="[^"]*")*>' <<<"$named" | grep -q .; then
+if [ "$(grep -v '^$' <<<"$named" | matches -Evx '<definedName( (name|localSheetId|hidden)="[^"]*")*>')" -gt 0 ]; then
   fail "xl/workbook.xml gives a named range an attribute this script does not know, which may name people; check it by hand"
 fi
 # The zip archive itself can carry comments, which the copy would keep.
-if [ -n "$(unzip -zq "$original")" ] || zipinfo -v "$original" | grep 'length of file comment:' | grep -qv ' 0 characters'; then
+if [ -n "$(unzip -zq "$original")" ] ||
+  [ "$(zipinfo -v "$original" | grep 'length of file comment:' | matches -v ' 0 characters')" -gt 0 ]; then
   fail "$original has a comment in the zip archive, which may name people; check it by hand"
 fi
 
@@ -134,7 +143,7 @@ only() {
   LC_ALL=C cat >"$work/only"
   # After the declaration, which is 55 bytes as checked above, a processing
   # instruction (<?…?>) is free text too.
-  if LC_ALL=C grep -q '<!' "$work/only" || tail -c +56 "$work/only" | LC_ALL=C grep -q '<?'; then
+  if LC_ALL=C grep -q '<!' "$work/only" || [ "$(tail -c +56 "$work/only" | matches '<?')" -gt 0 ]; then
     fail "$name holds CDATA, a comment, a declaration or a processing instruction, which may name people; check it by hand"
   fi
   extra="$(LC_ALL=C grep -Eo '<[^/?!][^ />]*' "$work/only" | cut -c 2- | LC_ALL=C sort -u | grep -Evx "$allowed" || true)"

@@ -146,6 +146,15 @@ refused "a named range's comment" "a named range an attribute" xl/workbook.xml <
 refused "a named range's comment with spaces" "a named range an attribute" xl/workbook.xml <<<"$declaration$workbook"'<sheets><sheet name="Tabelle1" sheetId="1"/></sheets><definedNames><definedName name="a"
 	comment = "Jane Example">Tabelle1!A1</definedName></definedNames></workbook>'
 refused "a processing instruction" "a processing instruction" docProps/core.xml <<<"$declaration"'<?note Jane Example?>'"$core"'<dc:creator></dc:creator></cp:coreProperties>'
+# A large part, read to the end: a check that stopped at the first match
+# would let the instruction through under pipefail.
+{
+  printf '%s\n<?note Jane Example?>\n<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData>\n' "$declaration"
+  for row in $(seq 1 20000); do
+    printf '<row r="%d"><c r="A%d"><v>1</v></c></row>\n' "$row" "$row"
+  done
+  printf '</sheetData></worksheet>'
+} | refused "a processing instruction in a large sheet" "a processing instruction" xl/worksheets/sheet1.xml
 refused "no custom property" "a property in a form this script does not know" docProps/custom.xml <<<"$declaration"'<Properties/>'
 refused "a footer" "elements this script does not know" xl/worksheets/sheet1.xml <<<"$declaration"'<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData/><headerFooter><oddFooter>&amp;LPrepared by Jane Example</oddFooter></headerFooter></worksheet>'
 # A comment of the zip archive, which the copy would keep.
