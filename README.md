@@ -7,6 +7,9 @@ OFCOM replaces its file every day and keeps no history. This repository keeps
 each version, so the evolution of the Swiss mobile networks can be studied:
 which sites appeared, disappeared or changed, and when.
 
+It also keeps the extracts of OFCOM's antenna database that the project
+obtains on request: see [below](#ofcoms-antenna-database).
+
 It is the data archive of [swisscoverage](https://github.com/mathieumaf/swisscoverage),
 an open map, API and MCP server for mobile network antennas in Switzerland.
 The project is independent: it is not affiliated with OFCOM or any operator.
@@ -18,8 +21,11 @@ ofcom/mobile-stations/
   stations.ndjson   The current file: one site per line
   metadata.json     Its source, publication time, checksum and number of sites
   snapshots.ndjson  The list of every version archived, oldest first
+ofcom/antenna-database/
+  deliveries.ndjson The list of the files of OFCOM's antenna database
 scripts/archive.sh  The script that produces the first two
 scripts/index.sh    The script that produces the list
+scripts/delivery.sh Prepares a file of the antenna database for the archive
 scripts/check.sh    Checks a change to the scripts and the workflows
 ```
 
@@ -89,6 +95,68 @@ rebuilt as committed; CI runs it on every pull request.
 and what must never be done here: the history of `main` is never rewritten,
 and a file attached to a release is never replaced.
 
+## OFCOM's antenna database
+
+OFCOM's antenna database holds, per cell, what the daily file lacks: the
+frequency, the direction, the height and the date of commissioning. It is
+not published. The project obtains extracts of it under the Freedom of
+Information Act, by e-mail, one workbook per operator, each with the state
+of its own day, and asks again every three to six months.
+[data-sources.md](https://github.com/mathieumaf/swisscoverage/blob/main/docs/data-sources.md#ofcom-antenna-database-on-request)
+describes its columns.
+
+**Each delivery has its release**, named after the day it arrived, such as
+`antenna-database-2026-12-04`. It holds each operator's workbook, named after
+the operator and the day of its state, such as
+`antenna-database_swisscom_2026-10-12.xlsx`, and OFCOM's description of the
+columns, named after its own day. A file that arrives later, even for the
+same request, goes into the release of the day it arrived; a file in a
+release is never replaced. The e-mails are not kept.
+
+**A workbook differs from the one OFCOM sent in two places, and only
+there.** Excel records the names of the people who created and last saved a
+workbook, and the folder it was last saved in, which names a user's home
+folder. `scripts/delivery.sh` writes a copy with both names empty and the
+folder removed, and checks that every other part, the cells among them, has
+the size and checksum it had. Whoever holds a workbook as OFCOM sent it can
+run the script on it and compare. The script stops on what it does not know,
+and such a workbook is checked by hand before it is archived: a part such as
+comments, which name their authors, or a part given twice; in the parts that
+describe the workbook and in its sheets, an element Excel did not write in
+OFCOM's workbooks, such as who reserved it, a manager, a title or a page's
+footer, a named range's comment, or a section that is not an element, or
+such a part in another encoding than UTF-8; a comment of the zip archive;
+a name in another form than the one it empties; and a custom property other
+than a sensitivity label's.
+
+**`deliveries.ndjson` lists every file**, one JSON object per line, in the
+order of the day it arrived, then of its name:
+
+| Field       | Meaning                                                                     |
+| ----------- | --------------------------------------------------------------------------- |
+| `received`  | the day the file arrived                                                    |
+| `release`   | the release it is attached to, `antenna-database-` and that day             |
+| `file`      | its name there                                                              |
+| `sha256`    | the checksum of the file in the release                                     |
+| `content`   | `cells` for an operator's workbook, `guide` for the description of columns  |
+| `reference` | OFCOM's reference for the delivery, the one its guide carries               |
+| `original`  | the name and the checksum of the file as OFCOM sent it                      |
+| `operator`  | `swisscom`, `sunrise` or `salt`; cells only                                 |
+| `state`     | the day of the state of the data, as OFCOM's file name gives it; cells only |
+| `rows`      | the number of rows, the header left out; cells only                         |
+| `columns`   | the columns that hold a value in at least one row; cells only               |
+
+```json
+{"received":"2026-12-04","release":"antenna-database-2026-12-04","file":"antenna-database_swisscom_2026-10-12.xlsx","sha256":"861a540e…","content":"cells","reference":"BAKOM-D-03003501/274","operator":"swisscom","state":"2026-10-12","rows":116412,"columns":["A","B","C","…","AA"],"original":{"file":"Swisscom_Betriebsdaten_4G_5G_SUI_261012.xlsx","sha256":"a80648fa…"}}
+```
+
+The file of that line is at
+`https://github.com/mathieumaf/swisscoverage-data/releases/download/antenna-database-2026-12-04/antenna-database_swisscom_2026-10-12.xlsx`.
+
+No workflow touches these files. The maintainer prepares each workbook with
+`scripts/delivery.sh`, creates the release and uploads the files, then adds
+their lines through a pull request.
+
 ## Source and terms
 
 - **Source:** Federal Office of Communications OFCOM, dataset
@@ -96,6 +164,12 @@ and a file attached to a release is never replaced.
 - **Terms of the data:** open government data,
   [free use, the source must be given](https://opendata.swiss/en/terms-of-use/#terms_by).
   If you reuse it, credit "Federal Office of Communications OFCOM".
+- **Source of the antenna database:** Federal Office of Communications
+  OFCOM, antenna database, obtained under the Freedom of Information Act.
+  Official documents released this way may be used freely, within copyright
+  and data protection law. If you reuse them, credit "Federal Office of
+  Communications OFCOM, antenna database, obtained under the Freedom of
+  Information Act".
 - **Meaning of the fields:** see
   [data-sources.md](https://github.com/mathieumaf/swisscoverage/blob/main/docs/data-sources.md)
   in the main repository.
