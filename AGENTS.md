@@ -11,6 +11,11 @@ archive. Nothing here can be downloaded again: a day that is lost stays lost.
   list of every snapshot, from the history.
 - `.github/workflows/archive.yml`: runs both three times a day, attaches the
   original to a release and commits to `main`.
+- `scripts/delivery.sh`: prepares a workbook of OFCOM's antenna database,
+  which the project obtains on request, for the archive: a copy without the
+  names Excel keeps of the people who saved it.
+- `ofcom/antenna-database/deliveries.ndjson`: the list of those files,
+  written by hand through pull requests. No workflow touches them.
 
 The program that reads this archive is `swisscoverage ingest`, in
 [swisscoverage](https://github.com/mathieumaf/swisscoverage)
@@ -22,12 +27,13 @@ Everything in the repository and on GitHub is written in English.
 
 ## Proof
 
-Run with Docker, `git`, `jq`, `curl` and `gzip`, in a clone with its whole
-history (`git rev-parse --is-shallow-repository` prints `false`).
+Run with Docker, `git`, `jq`, `curl`, `gzip`, `zip` and `unzip`, in a clone
+with its whole history (`git rev-parse --is-shallow-repository` prints
+`false`).
 
-| Command              | Proves                                                                                      | Expected                    |
-| -------------------- | ------------------------------------------------------------------------------------------- | --------------------------- |
-| `./scripts/check.sh` | the scripts and workflows pass their linters, and `index.sh` rebuilds the list as committed | prints `All checks passed.` |
+| Command              | Proves                                                                                                                                                                                       | Expected                    |
+| -------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------- |
+| `./scripts/check.sh` | the scripts and workflows pass their linters, `index.sh` rebuilds the list as committed, every line of `deliveries.ndjson` has its form, and `delivery.sh` takes the names out of a workbook | prints `All checks passed.` |
 
 `check.sh` runs in the clone itself. It rebuilds `snapshots.ndjson` in the
 working tree, over any local change to that file; when it passes, what is
@@ -61,6 +67,27 @@ sites, and writes the gzipped original into `$scratch/raw`. Nothing is
 committed and nothing is uploaded: only the workflow does that. Throw the
 copy away afterwards.
 
+To archive a delivery of OFCOM's antenna database, the maintainer, for each
+workbook:
+
+```sh
+scripts/delivery.sh "<workbook as received>" "$scratch/antenna-database_<operator>_<state>.xlsx"
+```
+
+It prints `original=` and `sha256=`, the checksums of the workbook as
+received and of the copy, and exits 0. It refuses to write over a file, and
+stops on a workbook with a part it does not know. Then the release
+`antenna-database-<day received>`, with the copies and OFCOM's description of
+the columns, and a pull request that adds their lines to
+`deliveries.ndjson`. `./scripts/check.sh` checks the form of every line and
+runs `delivery.sh` on a workbook it makes itself. That each line's file is in
+its release, with its checksum, is checked by downloading it:
+
+```sh
+gh release download antenna-database-2026-12-04 --dir "$scratch/delivery"
+(cd "$scratch/delivery" && shasum -a 256 *)
+```
+
 The workflow itself cannot be run from a pull request. A change to
 `archive.yml` is proved by reading it, by `./scripts/check.sh`, and by its
 first run on `main` after the merge, which the maintainer can start by hand.
@@ -79,6 +106,13 @@ Off limits:
   squash of existing commits. The history is the archive.
 - Deleting or replacing a file attached to a release, deleting a release, and
   deleting or moving a `raw-*` tag.
+- Uploading a workbook of the antenna database as OFCOM sent it, or anything
+  but the copy `scripts/delivery.sh` wrote: the original names people. And
+  committing anything of a delivery but its lines in `deliveries.ndjson`:
+  not the e-mails, not the workbooks.
+- Adding a file to a delivery's release after its lines are merged, or a
+  line to `deliveries.ndjson` whose file is not in its release with that
+  checksum.
 - Committing a change to `stations.ndjson` or `metadata.json`, whether made by
   hand or written by `archive.sh` on your machine. Only the workflow commits
   them, after it has uploaded the original. A snapshot committed any other way
@@ -126,6 +160,12 @@ Flag a change when:
   workflow that checks pull requests gains anything beyond `contents: read`,
   or a secret. An action is not pinned to a commit, or an image to a digest.
 
+- **It publishes a name.** A change that lets a workbook reach a release
+  with the names of the people who saved it: a check of
+  `scripts/delivery.sh` loosened or removed, a part of the workbook it now
+  lets through without looking, or a line of `deliveries.ndjson` whose
+  `sha256` is the `original`'s for a workbook.
+
 Skip `LICENSE`. Do not review the lines of
 `ofcom/mobile-stations/stations.ndjson`. Flag instead any pull request that
 changes it or `metadata.json`: see Off limits.
@@ -141,7 +181,8 @@ When paths overlap, the higher tier wins.
 - `.github/workflows/**`, `.github/dependabot.yml`: what runs here, one of
   them with a token that can write to this repository.
 - `scripts/**`: what decides whether a day is archived, and in which form.
-- `ofcom/**`: the data. It changes through the workflow, not by hand.
+- `ofcom/**`: the data. `mobile-stations/` changes through the workflow, not
+  by hand; `antenna-database/` through a pull request, with its release.
 - `AGENTS.md`, `CLAUDE.md`, `SECURITY.md`, `docs/security/**`: they steer
   review and shipping.
 - `LICENSE`: the terms of the scripts.

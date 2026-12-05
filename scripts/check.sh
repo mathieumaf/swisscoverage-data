@@ -5,8 +5,10 @@
 #   the scripts     linted with ShellCheck
 #   the workflows   linted with actionlint, shell included
 #   the list        scripts/index.sh must rebuild snapshots.ndjson as committed
+#   the deliveries  deliveries.ndjson must hold lines of the form README.md gives
+#   delivery.sh     on a workbook made here, it must take the names out
 #
-# Needs docker, git and jq. The two linters run from images pinned to a
+# Needs docker, git, jq, zip and unzip. The two linters run from images pinned to a
 # digest, so that a change is checked by the same version everywhere, and
 # without network: they only read the repository. To update one, replace its
 # digest and the version beside it.
@@ -40,6 +42,70 @@ fi
 if ! git diff --exit-code HEAD -- "$list" || [ -n "$(git status --porcelain -- "$list")" ]; then
   echo "error: scripts/index.sh does not rebuild the list as committed (see the difference above)." >&2
   echo "The rebuilt list is in the working tree: 'git restore --staged --worktree $list' puts the committed one back." >&2
+  exit 1
+fi
+
+echo "the list of deliveries"
+deliveries="ofcom/antenna-database/deliveries.ndjson"
+# Each line: its fields and their form, its release named after the day the
+# delivery arrived, and a file name used once. jq -e exits 1 on false.
+jq -e -s '
+  def day: type == "string" and test("^[0-9]{4}-[0-9]{2}-[0-9]{2}$");
+  def sum: type == "string" and test("^[0-9a-f]{64}$");
+  def name: type == "string" and test("^antenna-database_[a-z]+_[0-9]{4}-[0-9]{2}-[0-9]{2}\\.(xlsx|pdf)$");
+  length > 0
+  and all(.[];
+    (.received | day)
+    and .release == ("antenna-database-" + .received)
+    and (.file | name)
+    and (.sha256 | sum)
+    and (.reference | type == "string" and length > 0)
+    and (.original.file | type == "string" and length > 0)
+    and (.original.sha256 | sum)
+    and (
+      (.content == "guide" and (.file | endswith(".pdf")) and .sha256 == .original.sha256)
+      or (.content == "cells"
+        and (.operator | IN("swisscom", "sunrise", "salt"))
+        and (.state | day)
+        and .file == ("antenna-database_" + .operator + "_" + .state + ".xlsx")
+        and (.rows | type == "number" and . > 0 and . == floor)
+        and (.columns | type == "array" and length > 0 and all(.[]; type == "string" and test("^[A-Z]{1,2}$"))))
+    ))
+  and (map(.file) | length == (unique | length))
+  and (map([.received, .file]) == (map([.received, .file]) | sort))
+' "$deliveries" >/dev/null || {
+  echo "error: $deliveries has a line that is not as README.md describes, a file listed twice, or lines out of order" >&2
+  exit 1
+}
+
+echo "scripts/delivery.sh"
+# On a workbook made here, with a name in each place Excel keeps one: the
+# copy must lose both names and the folder, and keep the sheet as it was.
+fixture="$(mktemp -d)"
+trap 'rm -rf "$fixture"' EXIT
+mkdir -p "$fixture/book/docProps" "$fixture/book/xl/worksheets"
+printf '%s' '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><cp:coreProperties xmlns:cp="http://schemas.openxmlformats.org/package/2006/metadata/core-properties" xmlns:dc="http://purl.org/dc/elements/1.1/"><dc:creator>Jane Example</dc:creator><cp:lastModifiedBy>John Example</cp:lastModifiedBy></cp:coreProperties>' >"$fixture/book/docProps/core.xml"
+printf '%s' '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"><mc:AlternateContent xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"><mc:Choice Requires="x15"><x15ac:absPath url="\\server\userhome$\U00000000\Desktop\" xmlns:x15ac="http://schemas.microsoft.com/office/spreadsheetml/2010/11/ac"/></mc:Choice></mc:AlternateContent><sheets><sheet name="Tabelle1" sheetId="1"/></sheets></workbook>' >"$fixture/book/xl/workbook.xml"
+printf '%s' '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData><row r="1"><c r="A1" t="inlineStr"><is><t>Example</t></is></c></row></sheetData></worksheet>' >"$fixture/book/xl/worksheets/sheet1.xml"
+(cd "$fixture/book" && zip -q -X "$fixture/received.xlsx" xl/worksheets/sheet1.xml docProps/core.xml xl/workbook.xml)
+./scripts/delivery.sh "$fixture/received.xlsx" "$fixture/archived.xlsx" >"$fixture/out.txt"
+if unzip -p "$fixture/archived.xlsx" docProps/core.xml xl/workbook.xml | grep -Eq 'Example|absPath|U00000000'; then
+  echo "error: scripts/delivery.sh left a name or the folder in the copy" >&2
+  exit 1
+fi
+if ! cmp -s <(unzip -p "$fixture/received.xlsx" xl/worksheets/sheet1.xml) <(unzip -p "$fixture/archived.xlsx" xl/worksheets/sheet1.xml); then
+  echo "error: scripts/delivery.sh changed the sheet" >&2
+  exit 1
+fi
+grep -Eq '^sha256=[0-9a-f]{64}$' "$fixture/out.txt" || {
+  echo "error: scripts/delivery.sh did not print the copy's checksum" >&2
+  exit 1
+}
+# A part it does not know stops it, and nothing is written.
+printf '%s' '<comments><authors><author>Jane Example</author></authors></comments>' >"$fixture/book/xl/comments1.xml"
+(cd "$fixture/book" && zip -q -X "$fixture/received.xlsx" xl/comments1.xml)
+if ./scripts/delivery.sh "$fixture/received.xlsx" "$fixture/refused.xlsx" 2>/dev/null || [ -e "$fixture/refused.xlsx" ]; then
+  echo "error: scripts/delivery.sh accepted a workbook with comments" >&2
   exit 1
 fi
 

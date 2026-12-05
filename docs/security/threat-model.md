@@ -27,6 +27,14 @@ three times a day. Each run asks OFCOM's catalogue which file is published
 
 A commit is pushed to `main` with the workflow's own token.
 
+The repository also keeps the extracts of OFCOM's antenna database that the
+project obtains under the Freedom of Information Act. They arrive by e-mail,
+one workbook per operator, and no workflow touches them: the maintainer
+writes a copy of each workbook without the names of the people who saved it
+(`scripts/delivery.sh`), attaches the copies to a release of their own,
+`antenna-database-<day received>`, and lists them in
+`ofcom/antenna-database/deliveries.ndjson` through a pull request.
+
 A second workflow (`.github/workflows/ci.yml`) runs `scripts/check.sh` on
 pull requests and on pushes to `main`, with a read-only token and no secret:
 it lints the scripts and the workflows, and runs `scripts/index.sh` to check
@@ -38,13 +46,15 @@ GitHub gives each run. The repository is public.
 
 ## Assets
 
-| Asset                          | Why it matters                                                              |
-| ------------------------------ | --------------------------------------------------------------------------- |
-| The history of `main`          | It is the archive. OFCOM keeps no history: a lost or altered day stays lost |
-| The originals in the releases  | The exact files as published, which the import loads and verifies           |
-| `snapshots.ndjson`             | What the import trusts to find and check each original                      |
-| The workflow and its token     | Whoever controls them writes the archive                                    |
-| The continuity of the archive  | A run that stops failing loudly loses days in silence                       |
+| Asset                            | Why it matters                                                              |
+| -------------------------------- | --------------------------------------------------------------------------- |
+| The history of `main`            | It is the archive. OFCOM keeps no history: a lost or altered day stays lost |
+| The originals in the releases    | The exact files as published, which the import loads and verifies           |
+| `snapshots.ndjson`               | What the import trusts to find and check each original                      |
+| The deliveries in their releases | Obtained once: asking again gives a later state, not the same files         |
+| `deliveries.ndjson`              | What a program will trust to find and check each delivered file             |
+| The workflow and its token       | Whoever controls them writes the archive                                    |
+| The continuity of the archive    | A run that stops failing loudly loses days in silence                       |
 
 ## Actors
 
@@ -66,6 +76,7 @@ GitHub gives each run. The repository is public.
 | The repository's history | Every past `metadata.json`, read by `index.sh`               | Read with `git show` and passed to `jq` as data. Each line of the list is checked before the list is written                                          |
 | Pull requests from forks | Scripts, workflows                                           | CI runs on `pull_request` with `contents: read` and no secret. The archive workflow has no pull request trigger, so a fork's code never gets its token |
 | Manual runs              | `workflow_dispatch`, by someone with write access            | GitHub runs the workflow as it is on the chosen branch, with the same token. The job has a condition that keeps it to `main`, which protects only the branches that carry it: starting a run from another branch stays off limits |
+| Workbooks from OFCOM     | `.xlsx` files sent by e-mail, prepared by the maintainer     | `delivery.sh` stops on a part it does not know, and checks that the copy changes only the names and the folder. Nothing here reads the cells           |
 | Dependabot               | Pull requests that update the pinned actions                 | Reviewed like any other change to a workflow                                                                                                          |
 
 ## Trust boundaries
@@ -85,11 +96,21 @@ GitHub gives each run. The repository is public.
    name must already hold the same content.
 4. **Archive → import.** Covered by the main repository's threat model
    (trust boundary 8): the import treats this archive as untrusted.
+5. **E-mail → delivery release.** A workbook of the antenna database crosses
+   when the maintainer uploads it. Enforced by `delivery.sh`, whose copy is
+   the only form that may be uploaded, and by the review of the lines of
+   `deliveries.ndjson`, whose `sha256` must be the copy's.
 
 ## Sensitive data flows and privileged actions
 
-- **No personal data, and no secret.** The data is public and describes
-  infrastructure.
+- **No secret, and little personal data.** The daily file describes
+  infrastructure. The workbooks of the antenna database, as OFCOM sends
+  them, name the people who saved them and a folder that names a user:
+  `delivery.sh` takes both out before anything is uploaded, and only its
+  copies may be (`AGENTS.md`, Off limits). Their cells hold the address of
+  each site, which the project publishes; what was checked in them is in
+  the main repository's
+  [data-sources.md](https://github.com/mathieumaf/swisscoverage/blob/main/docs/data-sources.md#what-the-site-publishes).
 - **Privileged actions.** Pushing to `main`, uploading to a release, changing
   the workflows or the repository's settings, deleting a release. The
   workflow pushes to `main` when it has something to commit, and uploads to a
@@ -108,5 +129,10 @@ GitHub gives each run. The repository is public.
 - **OFCOM's catalogue is the only witness.** The checksum proves the file is
   the one the catalogue describes at that moment. Nothing proves later that a
   given day's file was not different.
+- **A name the script does not look for.** `delivery.sh` empties the two
+  names Excel records and removes the folder, and refuses a part it does not
+  know. A name typed into a cell, or into a property it does not read, would
+  pass. The addresses of the first delivery were searched for names, as the
+  main repository's `data-sources.md` says.
 - **GitHub's scheduler is best effort.** A run can start hours late or not at
   all. Three runs a day make a lost day unlikely, not impossible.
