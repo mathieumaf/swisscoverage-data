@@ -158,7 +158,10 @@ if grep -qx 'docProps/custom.xml' <<<"$parts"; then
   # whose attributes start on the next line is a property still. Every one
   # must give its name in the form read here, or the counts differ.
   unzip -p "$original" docProps/custom.xml | LC_ALL=C tr '\t\r\n' '   ' >"$work/custom.xml"
-  properties="$(LC_ALL=C grep -Eo '<property [^>]*>' "$work/custom.xml" | sed -nE 's#.* name="([^"]*)".*#\1#p' || true)"
+  # Each tag in the form Excel writes, with its name last: a second name
+  # inside another attribute cannot pass for the property's own.
+  properties="$(LC_ALL=C grep -Eo '<property [^>]*>' "$work/custom.xml" |
+    sed -nE 's#^<property fmtid="\{[0-9A-F-]{36}\}" pid="[0-9]+" name="([^"]*)">$#\1#p' || true)"
   count="$(LC_ALL=C grep -Eo '<property[ />]' "$work/custom.xml" | wc -l | tr -d ' ')"
   [ "$count" -gt 0 ] && [ "$(grep -c . <<<"$properties" || true)" = "$count" ] ||
     fail "docProps/custom.xml has a property in a form this script does not know; check it by hand"

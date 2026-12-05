@@ -110,7 +110,8 @@ Off limits:
   deleting or moving a `raw-*` tag.
 - Uploading a workbook of the antenna database other than the copy
   `scripts/delivery.sh` wrote: the original names people. OFCOM's description
-  of the columns is uploaded as sent; it names no person. And
+  of the columns is uploaded as sent: its metadata gives as author only the
+  template it was written with, "Document Partner", and no person. And
   committing anything of a delivery but its lines in `deliveries.ndjson`:
   not the e-mails, not the workbooks.
 - Adding a file to a delivery's release after its lines are merged, or a
