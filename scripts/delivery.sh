@@ -144,9 +144,13 @@ done < <(grep -E '^xl/worksheets/sheet[0-9]+\.xml$' <<<"$parts")
 if grep -qx 'docProps/custom.xml' <<<"$parts"; then
   unzip -p "$original" docProps/custom.xml | only docProps/custom.xml 'Properties|property|vt:lpwstr|vt:bool|vt:filetime|vt:i4'
   label='^MSIP_Label_[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}_(ActionId|ContentBits|Enabled|Method|Name|SetDate|SiteId|Tag)$'
-  properties="$(unzip -p "$original" docProps/custom.xml | grep -Eo '<property [^>]*>' | sed -nE 's#.* name="([^"]*)".*#\1#p')"
-  count="$(unzip -p "$original" docProps/custom.xml | grep -Eo '<property ' | wc -l | tr -d ' ')"
-  [ "$(grep -c . <<<"$properties" || true)" = "$count" ] ||
+  # On one line, whatever spaces and line breaks the part has: a property
+  # whose attributes start on the next line is a property still. Every one
+  # must give its name in the form read here, or the counts differ.
+  unzip -p "$original" docProps/custom.xml | LC_ALL=C tr '\t\r\n' '   ' >"$work/custom.xml"
+  properties="$(LC_ALL=C grep -Eo '<property [^>]*>' "$work/custom.xml" | sed -nE 's#.* name="([^"]*)".*#\1#p' || true)"
+  count="$(LC_ALL=C grep -Eo '<property[ />]' "$work/custom.xml" | wc -l | tr -d ' ')"
+  [ "$count" -gt 0 ] && [ "$(grep -c . <<<"$properties" || true)" = "$count" ] ||
     fail "docProps/custom.xml has a property in a form this script does not know; check it by hand"
   extra="$(grep -Ev "$label" <<<"$properties" || true)"
   [ -z "$extra" ] || fail "docProps/custom.xml has properties other than a sensitivity label's; check them by hand: $(tr '\n' ' ' <<<"$extra")"
