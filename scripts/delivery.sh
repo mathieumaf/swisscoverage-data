@@ -21,7 +21,8 @@
 # authors, or a part given twice; in the parts that describe the workbook and
 # in its sheets, an element Excel did not write in OFCOM's workbooks, such as
 # the person who reserved it (fileSharing), a manager, a title, a template's
-# path or a sheet's header or footer; such a part in another encoding than
+# path, a sheet's header or footer, or a named range's comment; a comment of
+# the zip archive or of one of its parts; such a part in another encoding than
 # UTF-8; a name
 # or a folder in another form than the one it removes; and a custom property
 # other than a sensitivity label's.
@@ -109,6 +110,15 @@ if sed -e 's#<dc:creator></dc:creator>##' -e 's#<cp:lastModifiedBy></cp:lastModi
 fi
 if grep -Eiq 'absPath' "$work/parts/xl/workbook.xml"; then
   fail "the folder may be left in xl/workbook.xml, in a form this script does not know"
+fi
+# A named range carries free text in these attributes, which OFCOM's
+# workbooks leave out.
+if grep -Eq ' (comment|description|help|statusBar|customMenu)=' "$work/parts/xl/workbook.xml"; then
+  fail "xl/workbook.xml gives a named range a comment or a description, which may name people; check it by hand"
+fi
+# The zip archive itself can carry comments, which the copy would keep.
+if [ -n "$(unzip -zq "$original")" ] || zipinfo -v "$original" | grep 'length of file comment:' | grep -qv ' 0 characters'; then
+  fail "$original has a comment in the zip archive, which may name people; check it by hand"
 fi
 
 # The parts that describe the workbook, and its sheets, hold only the

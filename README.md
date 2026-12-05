@@ -124,9 +124,10 @@ and such a workbook is checked by hand before it is archived: a part such as
 comments, which name their authors, or a part given twice; in the parts that
 describe the workbook and in its sheets, an element Excel did not write in
 OFCOM's workbooks, such as who reserved it, a manager, a title or a page's
-footer, or a section that is not an element, or such a part in another
-encoding than UTF-8; a name in another form than the one it empties; and a custom
-property other than a sensitivity label's.
+footer, a named range's comment, or a section that is not an element, or
+such a part in another encoding than UTF-8; a comment of the zip archive;
+a name in another form than the one it empties; and a custom property other
+than a sensitivity label's.
 
 **`deliveries.ndjson` lists every file**, one JSON object per line, in the
 order of the day it arrived, then of its name:

@@ -141,7 +141,18 @@ refused "a property on two lines" "other than a sensitivity label" docProps/cust
 fmtid="{D5CDD505-2E9C-101B-9397-08002B2CF9AE}" pid="3" name="MSIP_Label_00000000-0000-0000-0000-000000000000_Owner"><vt:lpwstr>jane@example.org</vt:lpwstr></property></Properties>'
 refused "a name in single quotes" "a property in a form this script does not know" docProps/custom.xml <<<"$declaration"'<Properties><property fmtid="{D5CDD505-2E9C-101B-9397-08002B2CF9AE}" pid="2" name='"'"'MSIP_Label_00000000-0000-0000-0000-000000000000_Enabled'"'"'><vt:lpwstr>true</vt:lpwstr></property></Properties>'
 refused "the owner of a label" "other than a sensitivity label" docProps/custom.xml <<<"$declaration"'<Properties><property fmtid="{D5CDD505-2E9C-101B-9397-08002B2CF9AE}" pid="2" name="MSIP_Label_00000000-0000-0000-0000-000000000000_Owner"><vt:lpwstr>jane@example.org</vt:lpwstr></property></Properties>'
+refused "a named range's comment" "a comment or a description" xl/workbook.xml <<<"$declaration$workbook"'<sheets><sheet name="Tabelle1" sheetId="1"/></sheets><definedNames><definedName name="a" comment="Jane Example">Tabelle1!A1</definedName></definedNames></workbook>'
 refused "a footer" "elements this script does not know" xl/worksheets/sheet1.xml <<<"$declaration"'<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData/><headerFooter><oddFooter>&amp;LPrepared by Jane Example</oddFooter></headerFooter></worksheet>'
+# A comment of the zip archive, which the copy would keep.
+rm -f "$fixture/commented.xlsx" "$fixture/refused.xlsx"
+cp "$fixture/received.xlsx" "$fixture/commented.xlsx"
+echo "Jane Example" | zip -q -z "$fixture/commented.xlsx"
+if ./scripts/delivery.sh "$fixture/commented.xlsx" "$fixture/refused.xlsx" 2>"$fixture/error.txt" ||
+  [ -e "$fixture/refused.xlsx" ] || ! grep -qF "a comment in the zip archive" "$fixture/error.txt"; then
+  echo "error: scripts/delivery.sh accepted a workbook with a comment in the zip archive, or refused it for another reason:" >&2
+  cat "$fixture/error.txt" >&2
+  exit 1
+fi
 iconv -f UTF-8 -t UTF-16 <<<"$declaration$core<dc:creator>Jane Example</dc:creator></cp:coreProperties>" |
   refused "a creator in UTF-16" "not in UTF-8" docProps/core.xml
 
