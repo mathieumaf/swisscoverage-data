@@ -122,9 +122,10 @@ the size and checksum it had. Whoever holds a workbook as OFCOM sent it can
 run the script on it and compare. The script stops on what it does not know,
 and such a workbook is checked by hand before it is archived: a part such as
 comments, which name their authors, or a part given twice; in the parts that
-describe the workbook, an element Excel did not write in OFCOM's workbooks,
-such as who reserved it, a manager or a title, or a section that is not an
-element; a name in another form than the one it empties; and a custom
+describe the workbook and in its sheets, an element Excel did not write in
+OFCOM's workbooks, such as who reserved it, a manager, a title or a page's
+footer, or a section that is not an element, or such a part in another
+encoding than UTF-8; a name in another form than the one it empties; and a custom
 property other than a sensitivity label's.
 
 **`deliveries.ndjson` lists every file**, one JSON object per line, in the

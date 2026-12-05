@@ -137,6 +137,7 @@ refused "a title" "elements this script does not know" docProps/core.xml <<<"$de
 refused "a reservation" "elements this script does not know" xl/workbook.xml <<<"$declaration$workbook"'<fileSharing userName="Jane Example"/><sheets><sheet name="Tabelle1" sheetId="1"/></sheets></workbook>'
 refused "a manager" "elements this script does not know" docProps/app.xml <<<"$declaration"'<Properties><Manager>Jane Example</Manager></Properties>'
 refused "a custom property" "other than a sensitivity label" docProps/custom.xml <<<"$declaration"'<Properties><property name="Owner"><vt:lpwstr>jane@example.org</vt:lpwstr></property></Properties>'
+refused "a footer" "elements this script does not know" xl/worksheets/sheet1.xml <<<"$declaration"'<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData/><headerFooter><oddFooter>&amp;LPrepared by Jane Example</oddFooter></headerFooter></worksheet>'
 iconv -f UTF-8 -t UTF-16 <<<"$declaration$core<dc:creator>Jane Example</dc:creator></cp:coreProperties>" |
   refused "a creator in UTF-16" "not in UTF-8" docProps/core.xml
 

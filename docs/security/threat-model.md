@@ -131,9 +131,10 @@ GitHub gives each run. The repository is public.
   given day's file was not different.
 - **A name the script does not look for.** `delivery.sh` empties the two
   names Excel records and removes the folder, and refuses a part, an element
-  of the parts that describe the workbook, or a custom property it does not
-  know. A name typed into a cell, or into the value of an element it lets
-  through, such as the company, would pass. The addresses of the first delivery were searched for names, as the
+  of the parts that describe the workbook or of its sheets, or a custom
+  property it does not know. A name typed into a cell, or into the value of
+  an element it lets through, such as the company, would pass, and so would
+  one in the styles or the theme, which it does not read. The addresses of the first delivery were searched for names, as the
   main repository's `data-sources.md` says.
 - **GitHub's scheduler is best effort.** A run can start hours late or not at
   all. Three runs a day make a lost day unlikely, not impossible.

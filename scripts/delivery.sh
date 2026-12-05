@@ -18,9 +18,11 @@
 # checks that their sizes and CRC-32 are those of the original, so the cells
 # are the ones OFCOM sent. It stops, and the workbook is checked by hand
 # first, on what it does not know: a part such as comments, which name their
-# authors, or a part given twice; in the parts that describe the workbook, an
-# element Excel did not write in OFCOM's workbooks, such as the person who
-# reserved it (fileSharing), a manager, a title or a template's path; a name
+# authors, or a part given twice; in the parts that describe the workbook and
+# in its sheets, an element Excel did not write in OFCOM's workbooks, such as
+# the person who reserved it (fileSharing), a manager, a title, a template's
+# path or a sheet's header or footer; such a part in another encoding than
+# UTF-8; a name
 # or a folder in another form than the one it removes; and a custom property
 # other than a sensitivity label's.
 #
@@ -77,10 +79,10 @@ mkdir -p "$work/parts/docProps" "$work/parts/xl"
 unzip -p "$original" docProps/core.xml >"$work/core.xml"
 unzip -p "$original" xl/workbook.xml >"$work/workbook.xml"
 
-# The checks below read text: the parts that describe the workbook must be in
-# UTF-8, as Excel writes them, and begin as it begins them. In UTF-16, a name
+# The checks below read text: the parts that describe the workbook, and its
+# sheets, must be in UTF-8, as Excel writes them, and begin as it begins them. In UTF-16, a name
 # would match none of them.
-for part in docProps/core.xml xl/workbook.xml docProps/app.xml docProps/custom.xml; do
+for part in docProps/core.xml xl/workbook.xml docProps/app.xml docProps/custom.xml $(grep -E '^xl/worksheets/sheet[0-9]+\.xml$' <<<"$parts"); do
   grep -qx "$part" <<<"$parts" || continue
   unzip -p "$original" "$part" >"$work/declared"
   [ "$(head -c 55 "$work/declared")" = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' ] &&
@@ -109,31 +111,38 @@ if grep -Eiq 'absPath' "$work/parts/xl/workbook.xml"; then
   fail "the folder may be left in xl/workbook.xml, in a form this script does not know"
 fi
 
-# The parts that describe the workbook hold only the elements Excel wrote in
-# OFCOM's workbooks. Anything else, or a section that is not an element
-# (CDATA, a comment, a declaration of entities), may hold a name.
+# The parts that describe the workbook, and its sheets, hold only the
+# elements Excel wrote in OFCOM's workbooks. Anything else, such as a sheet's
+# header or footer, or a section that is not an element (CDATA, a comment, a
+# declaration of entities), may hold a name.
 only() {
-  # The part's name, its content, and the names its elements may have.
-  local name="$1" content="$2" allowed="$3" extra
-  if grep -q '<!' <<<"$content"; then
+  # The part's name and the names its elements may have; its content is
+  # read from the standard input.
+  local name="$1" allowed="$2" extra
+  LC_ALL=C cat >"$work/only"
+  if LC_ALL=C grep -q '<!' "$work/only"; then
     fail "$name holds CDATA, a comment or a declaration, which may name people; check it by hand"
   fi
-  extra="$(grep -Eo '<[^/?!][^ />]*' <<<"$content" | cut -c 2- | grep -Evx "$allowed" | sort -u || true)"
+  extra="$(LC_ALL=C grep -Eo '<[^/?!][^ />]*' "$work/only" | cut -c 2- | LC_ALL=C sort -u | grep -Evx "$allowed" || true)"
   [ -z "$extra" ] || fail "$name holds elements this script does not know, which may name people; check them by hand: $(tr '\n' ' ' <<<"$extra")"
 }
-only docProps/core.xml "$(cat "$work/parts/docProps/core.xml")" \
-  'cp:coreProperties|dc:creator|cp:lastModifiedBy|dcterms:created|dcterms:modified'
-only xl/workbook.xml "$(cat "$work/parts/xl/workbook.xml")" \
-  'workbook|fileVersion|workbookPr|xr:revisionPtr|bookViews|workbookView|sheets|sheet|definedNames|definedName|calcPr|extLst|ext|x15:workbookPr|xcalcf:calcFeatures|xcalcf:feature|xlwcv:version'
+only docProps/core.xml 'cp:coreProperties|dc:creator|cp:lastModifiedBy|dcterms:created|dcterms:modified' \
+  <"$work/parts/docProps/core.xml"
+only xl/workbook.xml 'workbook|fileVersion|workbookPr|xr:revisionPtr|bookViews|workbookView|sheets|sheet|definedNames|definedName|calcPr|extLst|ext|x15:workbookPr|xcalcf:calcFeatures|xcalcf:feature|xlwcv:version' \
+  <"$work/parts/xl/workbook.xml"
 if grep -qx 'docProps/app.xml' <<<"$parts"; then
-  only docProps/app.xml "$(unzip -p "$original" docProps/app.xml)" \
-    'Properties|Application|DocSecurity|ScaleCrop|HeadingPairs|TitlesOfParts|vt:vector|vt:variant|vt:lpstr|vt:i4|Company|LinksUpToDate|SharedDoc|HyperlinksChanged|AppVersion|TotalTime'
+  unzip -p "$original" docProps/app.xml |
+    only docProps/app.xml 'Properties|Application|DocSecurity|ScaleCrop|HeadingPairs|TitlesOfParts|vt:vector|vt:variant|vt:lpstr|vt:i4|Company|LinksUpToDate|SharedDoc|HyperlinksChanged|AppVersion|TotalTime'
 fi
+while read -r sheet; do
+  unzip -p "$original" "$sheet" |
+    only "$sheet" 'worksheet|dimension|sheetViews|sheetView|selection|pane|sheetFormatPr|cols|col|sheetData|row|c|v|f|is|t|autoFilter|pageMargins'
+done < <(grep -E '^xl/worksheets/sheet[0-9]+\.xml$' <<<"$parts")
 # A sensitivity label writes its own properties, none of which names a
 # person, except the one of who set it (_Owner) in some versions of Office.
 # Any other property may hold anything.
 if grep -qx 'docProps/custom.xml' <<<"$parts"; then
-  only docProps/custom.xml "$(unzip -p "$original" docProps/custom.xml)" 'Properties|property|vt:lpwstr|vt:bool|vt:filetime|vt:i4'
+  unzip -p "$original" docProps/custom.xml | only docProps/custom.xml 'Properties|property|vt:lpwstr|vt:bool|vt:filetime|vt:i4'
   label='^MSIP_Label_[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}_(ActionId|ContentBits|Enabled|Method|Name|SetDate|SiteId|Tag)$'
   properties="$(unzip -p "$original" docProps/custom.xml | grep -Eo '<property [^>]*>' | sed -nE 's#.* name="([^"]*)".*#\1#p')"
   count="$(unzip -p "$original" docProps/custom.xml | grep -Eo '<property ' | wc -l | tr -d ' ')"
