@@ -1,5 +1,5 @@
 {
-  "data_date": "2026-12-08T00:00:00Z",
+  "data_date": "2026-12-09T00:00:00Z",
   "header": {
     "crs": {
       "properties": {
@@ -11,12 +11,12 @@
     "type": "FeatureCollection"
   },
   "original": {
-    "file": "mobile-stations_2026-12-08T220135Z.json.gz",
+    "file": "mobile-stations_2026-12-09T220145Z.json.gz",
     "release": "raw-2026"
   },
-  "published": "2026-12-08T22:01:35.858543Z",
-  "sha256": "e5f984a65b9bc4b90dedea522965b3580f7d78f5d323a5257d1673c4d65aea45",
-  "sites": 22853,
+  "published": "2026-12-09T22:01:45.643232Z",
+  "sha256": "a228e521bb5b9ce3faa1dc226e76bd4167c4390ca376f2c229454cdb3f873156",
+  "sites": 22854,
   "source": {
     "collection": "ch.bakom.standorte-mobilfunkanlagen",
     "href": "https://data.geo.admin.ch/ch.bakom.standorte-mobilfunkanlagen/standorte-mobilfunkanlagen/standorte-mobilfunkanlagen_2056.json",
