@@ -1,5 +1,7 @@
 # swisscoverage-data
 
+[![On GitHub's Eye View](https://img.shields.io/badge/on-GitHub's_Eye_View-39d0ff)](https://johnnythetank.github.io/githubs-eye-view/#layers=swiss-mobile-antennas)
+
 A daily archive of the mobile phone base stations that the Swiss Federal Office
 of Communications (OFCOM) publishes as open government data.
 
