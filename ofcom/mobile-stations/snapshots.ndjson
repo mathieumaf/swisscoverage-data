@@ -26,3 +26,4 @@
 {"published":"2026-12-19T22:01:39.551950Z","sha256":"42d8d83bb2a97bb61478ef6986c404258e9446dded9adb8c69d11327f1a19ebe","sites":22879,"release":"raw-2026","file":"mobile-stations_2026-12-19T220139Z.json.gz"}
 {"published":"2026-12-20T22:02:10.396203Z","sha256":"463d2ae58a5084df47ae407c51ab1c968131f975348601c640152f5d6b8ae630","sites":22879,"release":"raw-2026","file":"mobile-stations_2026-12-20T220210Z.json.gz"}
 {"published":"2026-12-21T22:01:00.663172Z","sha256":"d1352648a1d512780d552344825e2f1e89d202168d18c5760bd981bd0f2bc83b","sites":22888,"release":"raw-2026","file":"mobile-stations_2026-12-21T220100Z.json.gz"}
+{"published":"2026-12-22T22:01:25.376759Z","sha256":"19ab7245fb6cb79072e8bd7be7c9937f9f9d51b42120e952fc6193f01da9fbca","sites":22903,"release":"raw-2026","file":"mobile-stations_2026-12-22T220125Z.json.gz"}
