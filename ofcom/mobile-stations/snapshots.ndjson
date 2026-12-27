@@ -30,3 +30,4 @@
 {"published":"2026-12-23T22:01:15.933250Z","sha256":"fc404a8a8b3f920810298229bbccd4b56cb8db9d137cfaaed2e0408f749fb14e","sites":22903,"release":"raw-2026","file":"mobile-stations_2026-12-23T220115Z.json.gz"}
 {"published":"2026-12-24T22:00:55.768194Z","sha256":"cbca1ac1f48f63f06f08aaefd1eee30a95aea150edab435319fd59253ffdfbe4","sites":22903,"release":"raw-2026","file":"mobile-stations_2026-12-24T220055Z.json.gz"}
 {"published":"2026-12-25T22:03:01.636611Z","sha256":"4b171402187649304070eab9a1636867ecdfcff3fe7dedf8c2c31b0728af79af","sites":22903,"release":"raw-2026","file":"mobile-stations_2026-12-25T220301Z.json.gz"}
+{"published":"2026-12-26T22:01:00.844860Z","sha256":"666e9411b6a5b111267917adf1a280940843c7fb2ab91ab3df7f806de1fc02cb","sites":22903,"release":"raw-2026","file":"mobile-stations_2026-12-26T220100Z.json.gz"}

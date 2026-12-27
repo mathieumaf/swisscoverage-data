@@ -1,5 +1,5 @@
 {
-  "data_date": "2026-12-25T00:00:00Z",
+  "data_date": "2026-12-26T00:00:00Z",
   "header": {
     "crs": {
       "properties": {
@@ -11,11 +11,11 @@
     "type": "FeatureCollection"
   },
   "original": {
-    "file": "mobile-stations_2026-12-25T220301Z.json.gz",
+    "file": "mobile-stations_2026-12-26T220100Z.json.gz",
     "release": "raw-2026"
   },
-  "published": "2026-12-25T22:03:01.636611Z",
-  "sha256": "4b171402187649304070eab9a1636867ecdfcff3fe7dedf8c2c31b0728af79af",
+  "published": "2026-12-26T22:01:00.844860Z",
+  "sha256": "666e9411b6a5b111267917adf1a280940843c7fb2ab91ab3df7f806de1fc02cb",
   "sites": 22903,
   "source": {
     "collection": "ch.bakom.standorte-mobilfunkanlagen",
